@@ -53,6 +53,8 @@ const DEFAULT_CLOCK = {
   x: null,
   y: null,
 
+  kind: 'clock',           // clock | stopwatch | timer
+
   design: 'text',          // text | dots | analog | binary
   show: 'both',            // both | time | date
   timeZone: '',            // '' = system time zone
@@ -102,9 +104,33 @@ const DEFAULT_CLOCK = {
   dimOnHover: true,
   dimOpacity: 0.15,
   alwaysOnTop: true,
+
+  // Stopwatch
+  swFraction: 'tenths',    // none | tenths | hundredths
+  lapsShown: 3,            // how many recent laps to list under the time
+
+  // Timer
+  timerDuration: 300,      // seconds
+  timerSound: 'Alarm01.wav', // file in C:\Windows\Media; '' = no sound
+  timerShowEnd: true,      // show "Ends 14:32" while running
+
+  // Running state of a stopwatch or timer (kept across restarts, never exported).
+  swStartedAt: null,       // epoch ms while running, else null
+  swElapsed: 0,            // ms counted before the current run
+  laps: [],                // stopwatch reading (ms) at each lap
+  timerEndsAt: null,       // epoch ms while running, else null
+  timerRemaining: null,    // ms left while paused; 0 = finished; null = reset (full duration)
+
+  quick: false,            // the one stopwatch / timer the clocks' quick buttons start
 };
+const RUNTIME_KEYS = ['swStartedAt', 'swElapsed', 'laps', 'timerEndsAt', 'timerRemaining'];
+
+// Options with a fixed set of values, and numbers with limits.
+const CLOCK_ENUMS = { kind: ['clock', 'stopwatch', 'timer'], swFraction: ['none', 'tenths', 'hundredths'] };
+const CLOCK_RANGES = { timerDuration: [1, 99 * 3600 + 59 * 60 + 59], lapsShown: [0, 10] };
 
 const MAX_CLOCKS = 20;
+const MAX_ALARMS = 50;
 let config;
 let configPath;
 let isFirstRun = false;
@@ -116,16 +142,77 @@ function sanitize(patch) {
     const d = DEFAULT_CLOCK[k];
     if (d === null) {
       if (v === null || Number.isFinite(v)) out[k] = v;
+    } else if (Array.isArray(d)) {
+      if (Array.isArray(v)) out[k] = v.filter(Number.isFinite).slice(-100);
     } else if (typeof v === typeof d && (typeof v !== 'number' || Number.isFinite(v))) {
       out[k] = v;
     }
   }
+  for (const [k, allowed] of Object.entries(CLOCK_ENUMS)) if (k in out && !allowed.includes(out[k])) delete out[k];
+  for (const [k, [lo, hi]] of Object.entries(CLOCK_RANGES)) if (k in out) out[k] = clamp(Math.round(out[k]), lo, hi);
+  if ('timerSound' in out) out.timerSound = cleanSoundName(out.timerSound);
   return out;
 }
 
 function normalizeClock(c) {
   const id = c && typeof c.id === 'string' && c.id ? c.id : crypto.randomUUID();
   return { ...DEFAULT_CLOCK, ...sanitize(c), id };
+}
+
+// Alarms. time is local "HH:MM"; days lists weekdays (0 = Sunday), empty = once.
+const DEFAULT_ALARM = {
+  enabled: true,
+  time: '07:00',
+  days: [],
+  label: '',
+  sound: 'Alarm01.wav',
+  snoozeMinutes: 10,
+  armedAt: 0,         // epoch ms of the last change; occurrences before it are ignored
+  lastFired: 0,       // epoch ms of the last occurrence handled
+  snoozeUntil: null,  // epoch ms when a snoozed alarm rings again
+};
+
+function sanitizeAlarm(patch) {
+  const out = {};
+  const p = patch || {};
+  if (typeof p.enabled === 'boolean') out.enabled = p.enabled;
+  if (typeof p.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(p.time)) out.time = p.time;
+  if (Array.isArray(p.days)) out.days = [...new Set(p.days.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort();
+  if (typeof p.label === 'string') out.label = p.label.slice(0, 100);
+  if (typeof p.sound === 'string') out.sound = cleanSoundName(p.sound);
+  if (Number.isFinite(p.snoozeMinutes)) out.snoozeMinutes = clamp(Math.round(p.snoozeMinutes), 1, 60);
+  for (const k of ['armedAt', 'lastFired']) if (Number.isFinite(p[k])) out[k] = p[k];
+  if (p.snoozeUntil === null || Number.isFinite(p.snoozeUntil)) out.snoozeUntil = p.snoozeUntil;
+  return out;
+}
+
+function normalizeAlarm(a) {
+  const id = a && typeof a.id === 'string' && a.id ? a.id : crypto.randomUUID();
+  return { ...DEFAULT_ALARM, ...sanitizeAlarm(a), id };
+}
+
+// Alert sounds come from the Windows sound folder.
+const SOUND_DIR = path.join(process.env.SystemRoot || 'C:\\Windows', 'Media');
+
+function cleanSoundName(name) {
+  const base = path.basename(String(name || ''));
+  return /\.wav$/i.test(base) ? base : '';
+}
+
+function listSounds() {
+  try {
+    const files = fs.readdirSync(SOUND_DIR).filter((f) => /^(Alarm|Ring)\d+\.wav$/i.test(f));
+    return files.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  } catch {
+    return [];
+  }
+}
+
+function soundUrl(name) {
+  const file = cleanSoundName(name);
+  if (!file) return '';
+  const full = path.join(SOUND_DIR, file);
+  return fs.existsSync(full) ? require('url').pathToFileURL(full).href : '';
 }
 
 function loadConfig() {
@@ -141,7 +228,17 @@ function loadConfig() {
   for (const k of Object.keys(DEFAULT_GLOBAL)) {
     if (typeof raw?.global?.[k] === 'boolean') global[k] = raw.global[k];
   }
-  config = { global, clocks: clocks.slice(0, MAX_CLOCKS).map(normalizeClock) };
+  const alarms = Array.isArray(raw?.alarms) ? raw.alarms : [];
+  config = {
+    global,
+    clocks: clocks.slice(0, MAX_CLOCKS).map(normalizeClock),
+    alarms: alarms.slice(0, MAX_ALARMS).map(normalizeAlarm),
+    defaults: { stopwatch: null, timer: null }, // templates for new stopwatches / timers; null = built-in
+  };
+  for (const kind of Object.keys(config.defaults)) {
+    const d = raw?.defaults?.[kind];
+    if (d && typeof d === 'object') config.defaults[kind] = asTemplate(d);
+  }
 }
 
 let saveTimer = null;
@@ -180,7 +277,7 @@ function defaultPosition(index) {
 }
 
 function payload(id) {
-  return { clock: getClock(id), global: config.global };
+  return { clock: getClock(id), global: config.global, quickTimer: templateFor('timer').timerDuration };
 }
 
 function createClockWindow(clock) {
@@ -380,6 +477,10 @@ onClock('clock:fit', (id, entry, w, h) => {
   const b = entry.win.getContentBounds();
   const first = !entry.fitted;
   entry.fitted = true;
+  if (first && entry.anchor && clock) {
+    placeBelow(entry, clock, W, H);
+    return;
+  }
   if (b.width === W && b.height === H) return;
   // Right-aligned clocks grow to the left so they can sit against the right edge.
   // Not on the first fit: the window starts at a placeholder size, and the saved
@@ -431,13 +532,51 @@ onClock('clock:resize-step', (id, _entry, dir) => {
   const factor = dir > 0 ? 1.1 : 1 / 1.1;
   updateClock(id, { fontSize: clamp(Math.round(c.fontSize * factor), 8, 600) });
 });
+onClock('clock:action', (id, _entry, action) => widgetAction(id, action));
+onClock('clock:quick', (id, _entry, kind) => quickStart(kind, id));
+
+// Start / pause / lap / reset for stopwatches and timers. All times are wall-clock
+// epoch ms, so they keep counting while the app is closed or the PC sleeps.
+function widgetAction(id, action) {
+  const c = getClock(id);
+  if (!c) return;
+  const now = Date.now();
+  if (c.kind === 'stopwatch') {
+    const running = c.swStartedAt != null;
+    const elapsed = c.swElapsed + (running ? now - c.swStartedAt : 0);
+    if (action === 'toggle') updateClock(id, running ? { swStartedAt: null, swElapsed: elapsed } : { swStartedAt: now });
+    else if (action === 'lap' && elapsed > 0) updateClock(id, { laps: [...c.laps, elapsed] });
+    else if (action === 'reset') updateClock(id, { swStartedAt: null, swElapsed: 0, laps: [], ...(c.quick ? { enabled: false } : {}) });
+  } else if (c.kind === 'timer') {
+    const full = c.timerDuration * 1000;
+    const running = c.timerEndsAt != null;
+    const left = running ? Math.max(0, c.timerEndsAt - now) : (c.timerRemaining ?? full);
+    if (['toggle', 'restart', 'reset'].includes(action)) closeAlert('timer:' + id); // a "Time's up" alert is over
+    if (action === 'toggle') {
+      if (running) updateClock(id, { timerEndsAt: null, timerRemaining: left });
+      else {
+        const run = left > 0 ? left : full; // a finished timer starts over
+        updateClock(id, { timerEndsAt: now + run, timerRemaining: run });
+      }
+    } else if (action === 'reset') {
+      updateClock(id, { timerEndsAt: null, timerRemaining: null, ...(c.quick ? { enabled: false } : {}) });
+    } else if (action === 'restart') {
+      updateClock(id, { timerEndsAt: now + full, timerRemaining: full });
+    } else if (action === 'add-minute') {
+      if (running) updateClock(id, { timerEndsAt: c.timerEndsAt + 60000 });
+      else updateClock(id, { timerRemaining: left + 60000 });
+    }
+  }
+}
 
 function updateClock(id, patch) {
   const c = getClock(id);
   if (!c) return;
   const prevTop = c.alwaysOnTop;
   const prevEnabled = c.enabled;
+  const prevKind = c.kind;
   Object.assign(c, sanitize(patch));
+  if (c.kind !== prevKind) c.quick = false;
   if (c.enabled !== prevEnabled) {
     if (c.enabled) createClockWindow(c);
     else closeClockWindow(id);
@@ -455,9 +594,98 @@ function updateClock(id, patch) {
   updateTrayMenu();
 }
 
-function addClock(base) {
+// Built-in settings for new widgets; a default saved with "Set as default" goes on top.
+const KIND_DEFAULTS = {
+  stopwatch: { kind: 'stopwatch', fontSize: 56 },
+  timer: { kind: 'timer', fontSize: 56 },
+};
+
+// What a template (a saved default) leaves out: where a widget is, what it is
+// called, whether it is shown, and its running state.
+const NOT_IN_TEMPLATE = ['id', 'x', 'y', 'name', 'enabled', 'quick', 'kind', ...RUNTIME_KEYS];
+
+function asTemplate(c) {
+  const t = sanitize(c);
+  for (const k of NOT_IN_TEMPLATE) delete t[k];
+  return t;
+}
+
+// Settings for a new stopwatch or timer: every standard setting, the kind's
+// built-in tweaks, then the saved default. Complete, so re-applying it to the
+// quick widget also undoes edits made only to that widget.
+function templateFor(kind) {
+  return { ...asTemplate(DEFAULT_CLOCK), ...KIND_DEFAULTS[kind], ...(config.defaults[kind] || {}), kind };
+}
+
+function setDefault(id) {
+  const c = getClock(id);
+  if (!c || !(c.kind in config.defaults)) return false;
+  config.defaults[c.kind] = asTemplate(c);
+  defaultsChanged();
+  return true;
+}
+
+function restoreDefault(kind) {
+  if (!(kind in config.defaults)) return;
+  config.defaults[kind] = null;
+  defaultsChanged();
+}
+
+function defaultsChanged() {
+  saveConfig();
+  notifySettings();
+  updateTrayMenu();
+  for (const id of clockWins.keys()) pushClock(id); // the quick-timer button's tooltip shows the duration
+}
+
+// The clocks' quick buttons (and the tray): start the quick stopwatch or timer.
+// fromId is the clock whose button was clicked; a new quick widget appears below it.
+function quickStart(kind, fromId) {
+  if (!(kind in config.defaults)) return;
+  let c = config.clocks.find((x) => x.quick && x.kind === kind);
+  if (!c) {
+    const id = addClock(null, kind, { quick: true, anchorTo: fromId });
+    if (!id) return;
+    c = getClock(id);
+    widgetAction(c.id, kind === 'timer' ? 'restart' : 'toggle');
+    return;
+  }
+  const running = kind === 'stopwatch' ? c.swStartedAt != null : c.timerEndsAt != null;
+  const paused = kind === 'stopwatch'
+    ? !running && c.swElapsed > 0
+    : !running && c.timerRemaining != null && c.timerRemaining > 0;
+  if (!c.enabled) updateClock(c.id, { enabled: true });
+  if (running) return;                            // leave a running one alone
+  if (paused) return widgetAction(c.id, 'toggle'); // resume
+  // Reset or finished: take up the current default, then a full run.
+  updateClock(c.id, templateFor(kind));
+  widgetAction(c.id, kind === 'timer' ? 'restart' : 'toggle');
+}
+
+// Put a new widget just below the clock it was started from, lined up the same
+// way as that clock, and on screen. Called once the widget knows its size.
+function placeBelow(entry, clock, W, H) {
+  const { rect, align } = entry.anchor;
+  entry.anchor = null;
+  let x = rect.x;
+  if (align === 'center') x = rect.x + Math.round((rect.width - W) / 2);
+  else if (align === 'right') x = rect.x + rect.width - W;
+  let y = rect.y + rect.height;
+  const wa = screen.getDisplayNearestPoint({ x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2) }).workArea;
+  x = Math.round(clamp(x, wa.x, wa.x + wa.width - W));
+  y = Math.round(clamp(y, wa.y, wa.y + wa.height - H));
+  entry.win.setContentBounds({ x, y, width: W, height: H });
+  clock.x = x;
+  clock.y = y;
+  saveConfig();
+}
+
+function addClock(base, kind, { quick = false, anchorTo = null } = {}) {
   if (config.clocks.length >= MAX_CLOCKS) return null;
-  const c = normalizeClock({ ...(base || {}), id: undefined, enabled: true });
+  const copy = { ...(base || (kind in config.defaults ? templateFor(kind) : {})) };
+  for (const k of RUNTIME_KEYS) delete copy[k]; // a copy starts stopped and reset
+  delete copy.quick;                             // and is never the quick one
+  const c = normalizeClock({ ...copy, id: undefined, enabled: true, quick });
   if (base && Number.isFinite(base.x) && Number.isFinite(base.y)) {
     c.x = base.x + 30;
     c.y = base.y + 30;
@@ -465,8 +693,17 @@ function addClock(base) {
     c.x = null;
     c.y = null;
   }
+  // Started from a clock's button: begin at that clock, then move below it once sized.
+  const from = anchorTo && clockWins.get(anchorTo);
+  const fromClock = anchorTo && getClock(anchorTo);
+  const anchor = from && !from.win.isDestroyed() && fromClock ? { rect: from.win.getBounds(), align: fromClock.align } : null;
+  if (anchor) {
+    c.x = anchor.rect.x;
+    c.y = anchor.rect.y + anchor.rect.height;
+  }
   config.clocks.push(c);
   createClockWindow(c);
+  if (anchor) clockWins.get(c.id).anchor = anchor;
   saveConfig();
   notifySettings();
   updateTrayMenu();
@@ -480,6 +717,216 @@ function removeClock(id) {
   notifySettings();
   updateTrayMenu();
 }
+
+// ---------------------------------------------------------------------------
+// Alarms
+// ---------------------------------------------------------------------------
+
+const getAlarm = (id) => config.alarms.find((a) => a.id === id);
+
+function addAlarm() {
+  if (config.alarms.length >= MAX_ALARMS) return null;
+  // Default to the next full hour.
+  const t = new Date(Date.now() + 3600 * 1000);
+  const a = normalizeAlarm({ time: `${String(t.getHours()).padStart(2, '0')}:00`, armedAt: Date.now() });
+  config.alarms.push(a);
+  alarmsChanged();
+  return a.id;
+}
+
+function updateAlarm(id, patch) {
+  const a = getAlarm(id);
+  if (!a) return;
+  const clean = sanitizeAlarm(patch);
+  // Only these fields come from the settings page; the rest is internal state.
+  for (const k of ['armedAt', 'lastFired', 'snoozeUntil']) delete clean[k];
+  // A new time, new days or switching it on starts the schedule afresh,
+  // so an occurrence earlier today does not ring right away.
+  if (['time', 'days', 'enabled'].some((k) => k in clean && JSON.stringify(clean[k]) !== JSON.stringify(a[k]))) {
+    clean.armedAt = Date.now();
+    clean.snoozeUntil = null;
+  }
+  Object.assign(a, clean);
+  alarmsChanged();
+}
+
+function removeAlarm(id) {
+  config.alarms = config.alarms.filter((a) => a.id !== id);
+  closeAlert('alarm:' + id);
+  alarmsChanged();
+}
+
+function alarmsChanged() {
+  saveConfig();
+  notifySettings();
+  updateTrayMenu();
+  updateTrayTooltip();
+}
+
+// The first time the alarm is due after `after` (epoch ms), or null.
+function nextOccurrence(a, after) {
+  const [hh, mm] = a.time.split(':').map(Number);
+  const start = new Date(after);
+  for (let d = 0; d <= 8; d++) {
+    const t = new Date(start.getFullYear(), start.getMonth(), start.getDate() + d, hh, mm, 0, 0);
+    if (t.getTime() <= after) continue;
+    if (a.days.length && !a.days.includes(t.getDay())) continue;
+    return t.getTime();
+  }
+  return null;
+}
+
+function nextRing(a) {
+  const times = [];
+  if (a.snoozeUntil) times.push(a.snoozeUntil);
+  if (a.enabled) {
+    const t = nextOccurrence(a, Math.max(Date.now(), a.armedAt, a.lastFired));
+    if (t) times.push(t);
+  }
+  return times.length ? Math.min(...times) : null;
+}
+
+// ---------------------------------------------------------------------------
+// Checking timers and alarms, and the alert window
+// ---------------------------------------------------------------------------
+
+const CHECK_INTERVAL_MS = 1000;
+const ALARM_GRACE_MS = 30 * 60 * 1000; // ring for an alarm missed by up to this much (PC asleep, app closed)
+const SOUND_MAX_MS = 10 * 60 * 1000;   // stop the sound after this long; the alert stays open
+
+function checkTimersAndAlarms() {
+  const now = Date.now();
+  for (const c of config.clocks) {
+    if (c.kind === 'timer' && c.timerEndsAt != null && now >= c.timerEndsAt) {
+      const endedAt = c.timerEndsAt;
+      updateClock(c.id, { timerEndsAt: null, timerRemaining: 0 });
+      console.log(`[timer] ${clockTitle(c, config.clocks.indexOf(c))} finished`);
+      showAlert({ key: 'timer:' + c.id, type: 'timer', id: c.id, at: endedAt });
+    }
+  }
+  for (const a of config.alarms) {
+    if (a.snoozeUntil && now >= a.snoozeUntil) {
+      const at = a.snoozeUntil;
+      a.snoozeUntil = null;
+      alarmsChanged();
+      showAlert({ key: 'alarm:' + a.id, type: 'alarm', id: a.id, at, snoozed: true });
+      continue;
+    }
+    if (!a.enabled) continue;
+    // Look back at most a week (missed ones are skipped one per check).
+    const due = nextOccurrence(a, Math.max(a.armedAt, a.lastFired, now - 7 * 86400000));
+    if (due == null || due > now) continue;
+    a.lastFired = due;
+    if (!a.days.length) a.enabled = false; // a one-time alarm switches itself off
+    alarmsChanged();
+    if (now - due <= ALARM_GRACE_MS) {
+      console.log(`[alarm] ${a.time} ${a.label} ringing`);
+      showAlert({ key: 'alarm:' + a.id, type: 'alarm', id: a.id, at: due });
+    } else {
+      console.log(`[alarm] ${a.time} ${a.label}: missed (due ${new Date(due).toLocaleString()}), not ringing`);
+    }
+  }
+}
+
+const alerts = new Map(); // key -> { win, info }
+
+function alertPayload(info) {
+  if (info.type === 'timer') {
+    const c = getClock(info.id);
+    return {
+      ...info,
+      title: c ? c.label || c.name || 'Timer' : 'Timer',
+      heading: "Time's up",
+      duration: c ? c.timerDuration : 0,
+      soundUrl: c ? soundUrl(c.timerSound) : '',
+      soundMaxMs: SOUND_MAX_MS,
+    };
+  }
+  const a = getAlarm(info.id);
+  return {
+    ...info,
+    title: a ? a.label || 'Alarm' : 'Alarm',
+    heading: info.snoozed ? 'Alarm (snoozed)' : 'Alarm',
+    time: a ? a.time : '',
+    snoozeMinutes: a ? a.snoozeMinutes : 10,
+    soundUrl: a ? soundUrl(a.sound) : '',
+    soundMaxMs: SOUND_MAX_MS,
+  };
+}
+
+function showAlert(info) {
+  closeAlert(info.key); // the same alarm or timer replaces its previous alert
+  const W = 380, H = 200;
+  const wa = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+  const n = alerts.size;
+  const win = new BrowserWindow({
+    width: W,
+    height: H,
+    x: Math.round(wa.x + (wa.width - W) / 2 + n * 24),
+    y: Math.round(wa.y + (wa.height - H) / 3 + n * 24),
+    useContentSize: true,
+    frame: false,
+    resizable: false,
+    maximizable: false,
+    minimizable: false,
+    fullscreenable: false,
+    show: false,
+    title: 'Desktop Clock alert',
+    icon: iconImage(64),
+    backgroundColor: '#1b1b21',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      autoplayPolicy: 'no-user-gesture-required',
+    },
+  });
+  alerts.set(info.key, { win, info });
+  win.loadFile(path.join(__dirname, 'renderer', 'alert.html'));
+  win.once('ready-to-show', () => {
+    setOnTop(win, true);
+    win.showInactive(); // don't take the keyboard from whatever the user is typing in
+    win.flashFrame(true);
+  });
+  win.on('closed', () => {
+    if (alerts.get(info.key)?.win === win) alerts.delete(info.key);
+  });
+}
+
+function closeAlert(key) {
+  const a = alerts.get(key);
+  alerts.delete(key);
+  if (a && !a.win.isDestroyed()) a.win.destroy();
+}
+
+function alertFor(sender) {
+  for (const [key, a] of alerts) if (!a.win.isDestroyed() && a.win.webContents === sender) return { key, ...a };
+  return null;
+}
+
+ipcMain.handle('alert:get', (e) => {
+  const found = alertFor(e.sender);
+  return found ? alertPayload(found.info) : null;
+});
+
+ipcMain.on('alert:action', (e, action) => {
+  const found = alertFor(e.sender);
+  if (!found) return;
+  const { info } = found;
+  if (info.type === 'timer') {
+    const c = getClock(info.id);
+    if (c && action === 'restart') widgetAction(info.id, 'restart');
+    else if (c && c.timerEndsAt == null && c.timerRemaining === 0) widgetAction(info.id, 'reset'); // dismissed: back to full time
+  } else if (info.type === 'alarm' && action === 'snooze') {
+    const a = getAlarm(info.id);
+    if (a) {
+      a.snoozeUntil = Date.now() + a.snoozeMinutes * 60000;
+      alarmsChanged();
+    }
+  }
+  closeAlert(found.key);
+});
 
 function setStartWithWindows(on) {
   const opts = { openAtLogin: on };
@@ -702,6 +1149,8 @@ function notifySettings() {
 
 function exportable(c) {
   const { id, x, y, enabled, ...rest } = c;
+  for (const k of RUNTIME_KEYS) delete rest[k];
+  delete rest.quick;
   return rest;
 }
 
@@ -712,8 +1161,15 @@ ipcMain.handle('cfg:get-adapt', () => {
   return out;
 });
 ipcMain.handle('cfg:update-clock', (_e, id, patch) => updateClock(id, patch));
-ipcMain.handle('cfg:add-clock', (_e, copyFromId) => addClock(copyFromId ? getClock(copyFromId) : null));
+ipcMain.handle('cfg:add-clock', (_e, copyFromId, kind) => addClock(copyFromId ? getClock(copyFromId) : null, kind));
 ipcMain.handle('cfg:remove-clock', (_e, id) => removeClock(id));
+ipcMain.handle('cfg:widget-action', (_e, id, action) => widgetAction(id, action));
+ipcMain.handle('cfg:set-default', (_e, id) => setDefault(id));
+ipcMain.handle('cfg:restore-default', (_e, kind) => restoreDefault(kind));
+ipcMain.handle('cfg:add-alarm', () => addAlarm());
+ipcMain.handle('cfg:update-alarm', (_e, id, patch) => updateAlarm(id, patch));
+ipcMain.handle('cfg:remove-alarm', (_e, id) => removeAlarm(id));
+ipcMain.handle('cfg:sounds', () => ({ sounds: listSounds(), urls: Object.fromEntries(listSounds().map((s) => [s, soundUrl(s)])) }));
 ipcMain.handle('cfg:update-global', (_e, patch) => updateGlobal(patch));
 ipcMain.handle('cfg:reset-position', (_e, id) => {
   const c = getClock(id);
@@ -774,15 +1230,43 @@ function iconImage(size, scaleFactor = 1) {
   return nativeImage.createFromBitmap(drawClockIcon(size), { width: size, height: size, scaleFactor });
 }
 
+function formatDuration(sec) {
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  const pad = (n) => String(n).padStart(2, '0');
+  return h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+}
+
 function clockTitle(c, i) {
-  return c.name || c.label || (c.timeZone ? c.timeZone.split('/').pop().replace(/_/g, ' ') : `Clock ${i + 1} (local)`);
+  if (c.name || c.label) return c.name || c.label;
+  if (c.kind === 'stopwatch') return 'Stopwatch';
+  if (c.kind === 'timer') return `Timer (${formatDuration(c.timerDuration)})`;
+  return c.timeZone ? c.timeZone.split('/').pop().replace(/_/g, ' ') : `Clock ${i + 1} (local)`;
+}
+
+const fmtAlarmTime = (t) => new Date(t).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+
+function updateTrayTooltip() {
+  if (!tray) return;
+  const next = config.alarms.map(nextRing).filter(Boolean).sort((a, b) => a - b)[0];
+  const text = next ? `Desktop Clock\nNext alarm: ${fmtAlarmTime(next)}` : 'Desktop Clock';
+  if (text !== updateTrayTooltip.last) tray.setToolTip(text);
+  updateTrayTooltip.last = text;
 }
 
 function updateTrayMenu() {
   if (!tray) return;
+  const full = config.clocks.length >= MAX_CLOCKS;
+  const add = (kind) => () => { const id = addClock(null, kind); if (id) openSettings(id); };
   const menu = Menu.buildFromTemplate([
     { label: 'Settings…', click: () => openSettings() },
-    { label: 'Add clock', enabled: config.clocks.length < MAX_CLOCKS, click: () => { const id = addClock(null); openSettings(id); } },
+    { type: 'separator' },
+    { label: 'Start quick stopwatch', click: () => quickStart('stopwatch') },
+    { label: `Start quick timer (${formatDuration(templateFor('timer').timerDuration)})`, click: () => quickStart('timer') },
+    { type: 'separator' },
+    { label: 'Add clock', enabled: !full, click: add('clock') },
+    { label: 'Add stopwatch', enabled: !full, click: add('stopwatch') },
+    { label: 'Add timer', enabled: !full, click: add('timer') },
+    { label: 'Add alarm…', enabled: config.alarms.length < MAX_ALARMS, click: () => { const id = addAlarm(); if (id) openSettings(id); } },
     { type: 'separator' },
     ...config.clocks.map((c, i) => ({
       label: clockTitle(c, i),
@@ -841,6 +1325,14 @@ app.whenReady().then(() => {
   screen.on('display-removed', keepAllClocksSoon);
   screen.on('display-metrics-changed', keepAllClocksSoon);
   setInterval(keepAllClocks, KEEP_INTERVAL_MS);
+
+  // Timers and alarms. Checking every second also catches up after sleep.
+  checkTimersAndAlarms();
+  setInterval(() => {
+    checkTimersAndAlarms();
+    updateTrayTooltip();
+  }, CHECK_INTERVAL_MS);
+  updateTrayTooltip();
 
   // Pause background sampling while the desktop can't be captured.
   powerMonitor.on('lock-screen', () => setAdaptPaused(true));
@@ -901,6 +1393,8 @@ app.whenReady().then(() => {
         console.log(`clock ${i} ${getClock(id).design} bounds=${JSON.stringify(win.getBounds())}`);
         await snap(win, `clock-${i++}.png`);
       }
+      let n = 0;
+      for (const { win } of alerts.values()) await snap(win, `alert-${n++}.png`);
       if (settingsWin) {
         // CLOCK_SNAPSHOT_SECTION=<title> scrolls the settings form to that section first.
         const section = process.env.CLOCK_SNAPSHOT_SECTION;

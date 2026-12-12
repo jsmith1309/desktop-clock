@@ -1,0 +1,23 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; media-src file:">
+  <title>Desktop Clock alert</title>
+  <link rel="stylesheet" href="alert.css">
+</head>
+<body>
+  <div id="card">
+    <div id="kind"></div>
+    <div id="big"></div>
+    <div id="title"></div>
+    <div id="note"></div>
+    <div id="buttons">
+      <button id="second"></button>
+      <button id="dismiss" class="primary">Dismiss</button>
+    </div>
+  </div>
+  <audio id="sound" loop></audio>
+  <script src="alert.js"></script>
+</body>
+</html>

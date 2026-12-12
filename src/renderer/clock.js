@@ -9,6 +9,7 @@ const $move = document.getElementById('b-move');
 
 let clock = null;
 let global = null;
+let quickTimer = 300; // seconds the quick-timer button will start
 let adapt = null; // { dark, busy } from background sampling (auto color mode)
 let fmt = null;
 let els = {};
@@ -51,6 +52,8 @@ function buildFormatters(c) {
     is12: !!time.resolvedOptions().hour12,
     date: safeDTF(locale, { timeZone, ...(DATE_FORMATS[c.dateFormat] || DATE_FORMATS.long) }),
     numeric: safeDTF('en-US', { timeZone, hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+    // Local time of day, for when a timer ends.
+    endTime: safeDTF(locale, { hour: 'numeric', minute: '2-digit', ...(c.hourFormat === 'auto' ? {} : { hour12: c.hourFormat === '12' }) }),
   };
 }
 
@@ -122,11 +125,15 @@ function applyStyles() {
   const c = clock;
   $root.style.setProperty('--align', ALIGN[c.align] || 'center');
   $root.dataset.align = c.align;
+  $root.dataset.kind = c.kind || 'clock';
   $root.style.setProperty('--dim', c.dimOnHover ? String(c.dimOpacity) : '1');
   $root.classList.toggle('has-bar', !!global.hoverButtons);
   const pin = document.getElementById('b-pin');
   pin.classList.toggle('on', c.alwaysOnTop);
   pin.title = c.alwaysOnTop ? 'Always on top: on (click to turn off)' : 'Always on top: off (click to turn on)';
+  const m = Math.floor(quickTimer / 60), s = quickTimer % 60, h = Math.floor(m / 60);
+  const dur = h ? `${h}:${String(m % 60).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
+  document.getElementById('b-quick-tm').title = `Start quick timer (${dur})`;
 
   $panel.style.background = rgba(c.bgColor, c.bgOpacity);
   $panel.style.borderRadius = c.bgRadius + 'px';
@@ -167,6 +174,20 @@ function buildDom() {
   };
 
   if (c.labelPosition === 'above') addLabel();
+  if (isWidget()) {
+    if (c.design === 'dots') {
+      els.time = el('canvas', 'face');
+      els.ctx = els.time.getContext('2d');
+    } else {
+      els.time = el('div', 'time ink');
+      els.time.style.fontSize = c.fontSize + 'px';
+    }
+    els.sub = el('div', 'sub ink');
+    els.sub.style.fontSize = small;
+    $clock.append(els.time, els.sub);
+    if (c.labelPosition === 'below') addLabel();
+    return;
+  }
   if (c.show !== 'date') {
     if (c.design === 'text') {
       els.time = el('div', 'time ink');
@@ -243,6 +264,7 @@ const GLYPHS = {
   8: [' ### ', '#   #', '#   #', ' ### ', '#   #', '#   #', ' ### '],
   9: [' ### ', '#   #', '#   #', ' ####', '    #', '   # ', ' ##  '],
   ':': [' ', ' ', '#', ' ', '#', ' ', ' '],
+  '.': [' ', ' ', ' ', ' ', ' ', ' ', '#'],
   A: [' ### ', '#   #', '#   #', '#####', '#   #', '#   #', '#   #'],
   P: ['#### ', '#   #', '#   #', '#### ', '#    ', '#    ', '#    '],
   M: ['#   #', '## ##', '# # #', '# # #', '#   #', '#   #', '#   #'],
@@ -278,7 +300,12 @@ function renderDots(now) {
     items.push({ ch: ' ', scale: clock.ampmScale });
     push(d.ampm, clock.ampmScale);
   }
+  drawDots(items, colonOn);
+}
 
+// items: [{ ch, scale }]; ch ' ' is a gap. Characters without a glyph are skipped.
+function drawDots(items, colonOn = true) {
+  items = items.filter((it) => it.ch === ' ' || GLYPHS[it.ch]);
   const pitch = clock.fontSize / 7;
   let width = 0;
   const layout = items.map((it, i) => {
@@ -402,8 +429,99 @@ function renderAnalog(now) {
 
 const RENDERERS = { text: renderText, dots: renderDots, binary: renderBinary, analog: renderAnalog };
 
+// ---------------------------------------------------------------------------
+// Stopwatch and timer. Their state lives in the config as wall-clock times
+// (see widgetAction in main.js), so the page only has to read it.
+// ---------------------------------------------------------------------------
+
+const isWidget = () => !!clock && (clock.kind === 'stopwatch' || clock.kind === 'timer');
+
+function widgetState(t) {
+  const c = clock;
+  if (c.kind === 'stopwatch') {
+    const running = c.swStartedAt != null;
+    return { running, ms: Math.max(0, c.swElapsed + (running ? t - c.swStartedAt : 0)) };
+  }
+  const full = c.timerDuration * 1000;
+  const running = c.timerEndsAt != null;
+  const ms = running ? Math.max(0, c.timerEndsAt - t) : (c.timerRemaining ?? full);
+  return { running, ms, full, done: !running && c.timerRemaining === 0 };
+}
+
+// "H:MM:SS" or "M:SS", plus a fraction such as ".4" or ".42".
+// Timers round up, so they show 5:00 at the start and 0:00 only when done.
+function durationParts(ms, fraction, { roundUp = false, hours = false } = {}) {
+  const total = roundUp ? Math.ceil(ms / 1000) : Math.floor(ms / 1000);
+  const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60;
+  const pad = (n) => String(n).padStart(2, '0');
+  const showH = h > 0 || hours;
+  const main = (showH ? `${clock.leadingZero ? pad(h) : h}:` : '') + `${showH || clock.leadingZero ? pad(m) : m}:${pad(s)}`;
+  let frac = '';
+  if (fraction === 'tenths') frac = '.' + Math.floor((ms % 1000) / 100);
+  else if (fraction === 'hundredths') frac = '.' + pad(Math.floor((ms % 1000) / 10));
+  return { main, frac };
+}
+
+function renderWidget(now) {
+  const c = clock;
+  const st = widgetState(now.getTime());
+  $root.classList.toggle('running', st.running);
+  $root.classList.toggle('done', !!st.done);
+  const { main, frac } = c.kind === 'stopwatch'
+    ? durationParts(st.ms, c.swFraction)
+    : durationParts(st.ms, 'none', { roundUp: true, hours: st.full >= 3600000 }); // keep the width steady
+
+  if (c.design === 'dots') {
+    drawDots([...main].map((ch) => ({ ch, scale: 1 })).concat([...frac].map((ch) => ({ ch, scale: c.secondsScale }))));
+  } else if (els.time.dataset.v !== main + frac) {
+    els.time.dataset.v = main + frac;
+    const f = el('span', 'p-frac', frac);
+    f.style.fontSize = c.secondsScale + 'em';
+    els.time.replaceChildren(el('span', null, main), f);
+  }
+
+  // The line below: recent laps, or the timer's state.
+  const lines = [];
+  if (c.kind === 'stopwatch') {
+    for (let i = c.laps.length - 1; i >= 0 && lines.length < c.lapsShown; i--) {
+      const p = durationParts(c.laps[i] - (i ? c.laps[i - 1] : 0), c.swFraction);
+      lines.push([`Lap ${i + 1}`, p.main + p.frac]);
+    }
+  } else if (st.done) lines.push(["Time's up"]);
+  else if (st.running && c.timerShowEnd) lines.push(['Ends ' + fmt.endTime.format(new Date(c.timerEndsAt))]);
+  else if (!st.running && st.ms !== st.full) lines.push(['Paused']);
+  const key = JSON.stringify(lines);
+  if (els.sub.dataset.v !== key) {
+    els.sub.dataset.v = key;
+    els.sub.replaceChildren(...lines.map(([a, b]) => {
+      if (b == null) return el('div', null, a);
+      const row = el('div', 'lap');
+      row.append(el('span', 'n', a), el('span', null, b));
+      return row;
+    }));
+  }
+}
+
+// When the display next changes.
+function nextDelay(now) {
+  if (isWidget()) {
+    const st = widgetState(now.getTime());
+    if (st.running) {
+      if (clock.kind === 'timer') return (st.ms % 1000 || 1000) + 5;
+      const step = { tenths: 100, hundredths: 33 }[clock.swFraction] || 1000;
+      return step - (st.ms % step) + 2;
+    }
+  }
+  return 1000 - now.getMilliseconds() + 5;
+}
+
 function render(now) {
   if (!clock) return;
+  if (isWidget()) {
+    renderWidget(now);
+    fit();
+    return;
+  }
   $clock.classList.toggle('colon-off', clock.blinkColons && now.getSeconds() % 2 === 1);
   if (els.time) (RENDERERS[clock.design] || renderText)(now);
   if (els.date) {
@@ -428,13 +546,14 @@ function tick() {
   clearTimeout(timer);
   const now = new Date();
   render(now);
-  timer = setTimeout(tick, 1000 - now.getMilliseconds() + 5);
+  timer = setTimeout(tick, nextDelay(now));
 }
 
 function applyConfig(p) {
   if (!p || !p.clock) return;
   clock = p.clock;
   global = p.global;
+  if (Number.isFinite(p.quickTimer)) quickTimer = p.quickTimer;
   if ('adapt' in p) adapt = p.adapt;
   if (clock.colorMode !== 'auto') adapt = null;
   fmt = buildFormatters(clock);
@@ -505,6 +624,12 @@ document.getElementById('b-hide').addEventListener('click', () => clockApi.hide(
 document.getElementById('b-pin').addEventListener('click', () => clockApi.toggleOnTop());
 document.getElementById('b-smaller').addEventListener('click', () => clockApi.resizeStep(-1));
 document.getElementById('b-bigger').addEventListener('click', () => clockApi.resizeStep(1));
+document.getElementById('b-start').addEventListener('click', () => clockApi.action('toggle'));
+document.getElementById('b-lap').addEventListener('click', () => clockApi.action('lap'));
+document.getElementById('b-reset').addEventListener('click', () => clockApi.action('reset'));
+document.getElementById('b-plus').addEventListener('click', () => clockApi.action('add-minute'));
+document.getElementById('b-quick-sw').addEventListener('click', () => clockApi.quick('stopwatch'));
+document.getElementById('b-quick-tm').addEventListener('click', () => clockApi.quick('timer'));
 $bar.addEventListener('wheel', (e) => clockApi.resizeStep(e.deltaY < 0 ? 1 : -1), { passive: true });
 
 // Re-render when moving to a monitor with a different scale factor.

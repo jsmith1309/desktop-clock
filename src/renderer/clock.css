@@ -53,6 +53,19 @@ html, body {
 #bar svg { width: 16px; height: 16px; fill: currentColor; pointer-events: none; }
 #b-move { cursor: move; }
 #b-pin { opacity: 0.45; }
+
+/* Buttons that only some kinds of widget have. */
+#root[data-kind="clock"] .w-only,
+#root:not([data-kind="clock"]) .c-only,
+#root:not([data-kind="stopwatch"]) .sw-only,
+#root:not([data-kind="timer"]) .tm-only { display: none; }
+#root.running .ic-play,
+#root:not(.running) .ic-pause { display: none; }
+#b-start { color: #8fe3a1; }
+#root.running #b-start { color: #ffd166; }
+/* Room for the button bar: 8 buttons on a clock, 7 on a stopwatch or timer. */
+#root[data-kind="clock"] { min-width: 214px; }
+#root:not([data-kind="clock"]) { min-width: 188px; }
 #b-pin.on { opacity: 1; color: #ffd166; }
 
 #panel {
@@ -84,3 +97,8 @@ html, body {
 .colon-off .sep { visibility: hidden; }
 
 canvas.face { display: block; }
+
+.sub { opacity: 0.85; margin-top: 0.2em; }
+.sub:empty { display: none; }
+.sub .lap { display: flex; gap: 1.2em; justify-content: space-between; }
+.sub .lap .n { opacity: 0.7; }

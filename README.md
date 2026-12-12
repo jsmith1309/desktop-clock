@@ -25,7 +25,20 @@ The first run opens the settings window. After that the app lives in the tray: c
 - Clicks always pass through the clock to whatever is behind it.
 - Hover a clock to dim it. A small button bar appears above it: **move** (drag), **smaller / bigger** (or scroll on the bar), **settings**, **hide**.
 - If the bar gets in the way (games, for example), turn on **Require Ctrl to show buttons**. Then hold Ctrl while moving the mouse onto the clock.
-- Each clock has its own window and its own design, time zone and format. Add as many as you like (up to 20).
+- Each clock has its own window and its own design, time zone and format. Add as many as you like (up to 20, counting stopwatches and timers).
+
+## Stopwatches, timers and alarms
+
+Add them from settings (**+ Stopwatch**, **+ Timer**, **+ Alarm**) or from the tray menu.
+
+- **Stopwatches** and **timers** are desktop widgets like the clocks, with the same fonts, colors, auto color and Text or Dot matrix designs. Their hover bar has **start / pause**, **lap** (stopwatch) or **+1 minute** (timer), and **reset**. The same controls are in settings.
+- **Quick buttons:** every clock's hover bar has a stopwatch and an hourglass button, and the tray has matching *Start quick stopwatch / timer* items. They start one shared *quick* stopwatch or timer. It is created just below the clock the first time, and after that it is shown again at its spot. A click leaves a running one alone, resumes a paused one, or otherwise starts a fresh run. Quick widgets hide themselves when reset (and the quick timer when its alert is dismissed). They are tagged *Quick* in settings.
+- **Defaults:** *Set as default* in a stopwatch's or timer's settings saves its look and settings (not its position, name or state) for new ones and for the quick buttons. Each fresh quick start takes up the current default. *Restore built-in default* goes back to the standard 5:00 timer and tenths stopwatch. Defaults are not included in Export.
+- A stopwatch shows tenths or hundredths if you like, and its last few laps underneath.
+- A timer shows when it will end. When it reaches zero, an alert window opens and a sound plays until you click **Dismiss** (the timer goes back to its full time) or **Restart**.
+- **Alarms** ring once or on chosen weekdays, with a label, a sound and a snooze length. The alert window offers **Snooze** and **Dismiss**. The tray icon's tooltip shows the next alarm.
+- Sounds are the Windows alarm and ring sounds from `C:\Windows\Media`; use **Test** in settings to hear one. A sound stops by itself after 10 minutes, and the alert stays open.
+- Running stopwatches and timers keep counting while the app is closed or the PC sleeps. A timer that ended meanwhile alerts as soon as the app runs again. An alarm missed by up to 30 minutes still rings, marked with when it was due; older missed alarms are skipped.
 
 ## Designs
 
@@ -48,9 +61,10 @@ Everything is saved to `%APPDATA%\desktop-clock\config.json` (tray menu → *Ope
 
 ## Code map
 
-- `src/main.js`: windows, click-through and hover logic, tray, config, import/export
+- `src/main.js`: windows, click-through and hover logic, tray, config, import/export, stopwatch/timer actions, alarm schedule
 - `src/preload.js`: the bridge between the pages and the main process
-- `src/renderer/clock.*`: draws one clock (to add a design, write a function in `RENDERERS`)
+- `src/renderer/clock.*`: draws one clock, stopwatch or timer (to add a design, write a function in `RENDERERS`)
+- `src/renderer/alert.*`: the window that opens when a timer ends or an alarm rings
 - `src/renderer/settings.*`: settings window (to add an option, add it to `DEFAULT_CLOCK` in `main.js` and a field in `SECTIONS`)
 
 ## Dev helpers

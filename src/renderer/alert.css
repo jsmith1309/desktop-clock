@@ -1,0 +1,46 @@
+:root {
+  color-scheme: dark;
+  font: 13px/1.4 "Segoe UI Variable Text", "Segoe UI", sans-serif;
+}
+html, body { height: 100%; margin: 0; }
+body {
+  background: #1b1b21;
+  color: #e9e9ee;
+  border: 1px solid #3a3a45;
+  box-sizing: border-box;
+  -webkit-app-region: drag; /* the whole window can be dragged */
+  user-select: none;
+  overflow: hidden;
+}
+#card { display: flex; flex-direction: column; height: 100%; padding: 16px 20px 16px; box-sizing: border-box; }
+#kind {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #ffd166;
+  animation: pulse 1.2s ease-in-out infinite;
+}
+#big {
+  font: 300 40px/1.1 "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+  margin-top: 4px;
+}
+#title { font-size: 15px; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#note { color: #9a9aa6; font-size: 12px; min-height: 1.4em; }
+#buttons { margin-top: auto; display: flex; justify-content: flex-end; gap: 8px; }
+button {
+  -webkit-app-region: no-drag;
+  font: inherit;
+  color: #e9e9ee;
+  background: #2c2c35;
+  border: 1px solid #3a3a45;
+  border-radius: 6px;
+  padding: 6px 16px;
+  cursor: pointer;
+}
+button:hover { background: #363641; }
+button.primary { background: #3d6fd6; border-color: #5b9dff; }
+button.primary:hover { background: #4a7ce3; }
+button[hidden] { display: none; }
+@keyframes pulse { 50% { opacity: 0.45; } }
