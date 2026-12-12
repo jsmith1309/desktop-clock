@@ -1,0 +1,86 @@
+html, body {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+  cursor: default;
+}
+
+#root {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: max-content;
+  min-width: 164px;
+  display: flex;
+  flex-direction: column;
+  align-items: var(--align, center);
+}
+#root.has-bar { padding-top: 30px; }
+
+#bar {
+  position: absolute;
+  top: 0;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: rgba(24, 24, 28, 0.88);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.12s;
+}
+#root[data-align="left"] #bar { left: 0; }
+#root[data-align="right"] #bar { right: 0; }
+#root[data-align="center"] #bar { left: 50%; transform: translateX(-50%); }
+#root.show-bar #bar { opacity: 1; visibility: visible; }
+
+#bar button {
+  width: 24px;
+  height: 24px;
+  padding: 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #eee;
+  display: grid;
+  place-items: center;
+}
+#bar button:hover { background: rgba(255, 255, 255, 0.16); }
+#bar button:active { background: rgba(255, 255, 255, 0.26); }
+#bar svg { width: 16px; height: 16px; fill: currentColor; pointer-events: none; }
+#b-move { cursor: move; }
+#b-pin { opacity: 0.45; }
+#b-pin.on { opacity: 1; color: #ffd166; }
+
+#panel {
+  transition: opacity 0.15s;
+}
+#root.hover #panel { opacity: var(--dim, 1); }
+
+#clock {
+  display: flex;
+  flex-direction: column;
+  align-items: var(--align, center);
+  padding: 6px;
+  white-space: nowrap;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
+.ink { color: var(--c); transition: color 0.4s; }
+#clock { transition: filter 0.4s; }
+.gradient .ink {
+  background-image: linear-gradient(var(--ga), var(--c), var(--c2));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.time .p-dayPeriod { margin-left: 0.15em; }
+.colon-off .sep { visibility: hidden; }
+
+canvas.face { display: block; }

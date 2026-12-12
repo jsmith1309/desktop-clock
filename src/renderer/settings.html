@@ -1,0 +1,36 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'">
+  <title>Desktop Clock Settings</title>
+  <link rel="stylesheet" href="settings.css">
+</head>
+<body>
+  <aside>
+    <h1>Clocks</h1>
+    <ul id="list"></ul>
+    <div class="buttons">
+      <button id="add">Add</button>
+      <button id="dup">Duplicate</button>
+      <button id="del" class="danger">Remove</button>
+    </div>
+
+    <h2>General</h2>
+    <div id="global"></div>
+
+    <h2>Designs</h2>
+    <div class="buttons">
+      <button id="import">Import…</button>
+      <button id="export-all">Export all…</button>
+    </div>
+    <p class="hint">Hover a clock to dim it and show its buttons. Clicks always go through the clock to the windows behind it.</p>
+    <div id="status" role="status"></div>
+  </aside>
+  <main id="form"></main>
+
+  <datalist id="fonts"></datalist>
+  <datalist id="locales"></datalist>
+  <script src="settings.js"></script>
+</body>
+</html>
