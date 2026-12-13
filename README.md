@@ -4,16 +4,34 @@ A transparent, click-through, always-on-top desktop clock for Windows, built wit
 
 **New here? Read the [User Guide](USER_GUIDE.md)**: everything the clock can do, in plain language.
 
-## Install and run
+## Install
+
+You need Windows 10 or 11, and an internet connection for the first setup.
+
+1. **Install Node.js.** Download the **LTS** version from [nodejs.org](https://nodejs.org/en/download) and install it with the standard options.
+2. **Download Desktop Clock.** On this page, click the green **Code** button, then **Download ZIP**. (Or clone it with git.)
+3. **Unzip it to a lasting place.** Right-click the ZIP and choose **Extract All…**, then move the result somewhere permanent such as *Documents*: the shortcuts start the clock from this folder, so don't leave it in *Downloads* if you tidy that up.
+
+   The ZIP holds a folder inside a folder (`desktop-clock-main\desktop-clock-main`). **The project folder is the one that contains `Install.cmd`, `package.json` and `README.md`.** Everything below happens there.
+4. **Double-click `Install.cmd`.** It downloads what the clock needs (about 150 MB, a few minutes), adds **Desktop Clock** to the Start menu and the desktop, and starts it.
+
+That's it. From then on, open **Desktop Clock** from the Start menu. Opening it again while it runs opens the settings window.
+
+**Doing it by hand instead.** Open a terminal in the project folder (in File Explorer, right-click an empty spot in the folder and choose **Open in Terminal**), then run:
 
 ```
 npm install
 npm run shortcuts
+npm start
 ```
 
-This adds a **Desktop Clock** shortcut to the Start Menu and the Desktop. The shortcut starts the clock without a terminal window. Opening it again while the clock is running opens the settings window. To skip the Desktop shortcut, run `powershell -ExecutionPolicy Bypass -File scripts\shortcuts.ps1 -NoDesktop`. Add `-Remove` instead to delete the shortcuts.
+`npm install` also downloads Electron itself (its `postinstall` step). To skip the Desktop shortcut, run `powershell -ExecutionPolicy Bypass -File scripts\shortcuts.ps1 -NoDesktop` instead of `npm run shortcuts`.
 
-From a terminal:
+**Updating.** Download the new ZIP and unzip it over the same project folder (replace the files), then double-click `Install.cmd` again. Your clocks, alarms and settings are kept: they live in `%APPDATA%\desktop-clock`, not in the project folder.
+
+**Removing.** Double-click `Uninstall.cmd` in the project folder. It closes the clock, removes the shortcuts and stops it starting with Windows. Then delete the project folder, and `%APPDATA%\desktop-clock` too if you also want your settings gone.
+
+## Running from a terminal
 
 - `npm start`: starts the clock in the background and returns, so you can close the terminal
 - `npm run dev`: runs attached to the terminal and prints logs there
@@ -25,9 +43,11 @@ The first run opens the settings window. After that the app lives in the tray: c
 ## Using it
 
 - Clicks always pass through the clock to whatever is behind it.
-- Hover a clock to dim it. A small button bar appears above it: **move** (drag), **smaller / bigger** (or scroll on the bar), **settings**, **hide**.
+- Hover a clock to dim it. A small button bar appears above it: **move** (drag), **smaller / bigger** (or scroll on the bar), **quick stopwatch**, **quick timer**, **always on top** (pin), **settings**, **hide**.
 - If the bar gets in the way (games, for example), turn on **Require Ctrl to show buttons**. Then hold Ctrl while moving the mouse onto the clock.
 - Each clock has its own window and its own design, time zone and format. Add as many as you like (up to 20, counting stopwatches and timers).
+- **Always on top** really keeps a clock above other windows, and it is re-applied every few seconds in case Windows or another app takes it away.
+- When a monitor sleeps or is unplugged, its clocks wait on another monitor and go back to their own spot when it returns. Their saved positions only change when you move them.
 
 ## Stopwatches, timers and alarms
 
@@ -79,6 +99,9 @@ Everything is saved to `%APPDATA%\desktop-clock\config.json` (tray menu → *Ope
 - `src/renderer/alert.*`: the window that opens when a timer ends or an alarm rings
 - `src/breaks.js` and `src/renderer/break.*`: eye breaks (schedule, full-screen break, warning notice); `npm test` checks the schedule
 - `src/renderer/settings.*`: settings window (to add an option, add it to `DEFAULT_CLOCK` in `main.js` and a field in `SECTIONS`)
+- `Install.cmd` / `Uninstall.cmd`: double-click setup and removal for people who don't use a terminal
+- `scripts/`: background launcher (`npm start`), icon generator, Start menu and desktop shortcuts
+- `test/`: plain-Node tests, run with `npm test`
 
 ## Dev helpers
 
@@ -87,3 +110,4 @@ When it isn't a packaged build, the app restarts itself whenever a file in `src/
 - `CLOCK_USER_DATA=<folder>`: use a separate test config
 - `CLOCK_SNAPSHOT=<folder>`: save a PNG of every window, then quit
 - `CLOCK_ADAPT_DEBUG=1`: log the brightness and busyness measured behind each auto clock
+- `npm test`: checks the eye-break schedule (away, locked and asleep count as rest; warnings and breaks on every screen)

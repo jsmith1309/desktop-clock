@@ -8,25 +8,64 @@ This guide walks through everything it can do, one piece at a time.
 
 ## Contents
 
-1. [Getting started](#getting-started)
-2. [The clock on your screen](#the-clock-on-your-screen)
-3. [The settings window](#the-settings-window)
-4. [Making a clock look the way you like](#making-a-clock-look-the-way-you-like)
-5. [Stopwatches](#stopwatches)
-6. [Timers](#timers)
-7. [Quick stopwatch and quick timer](#quick-stopwatch-and-quick-timer)
-8. [Alarms](#alarms)
-9. [When a timer finishes or an alarm rings](#when-a-timer-finishes-or-an-alarm-rings)
-10. [Eye breaks](#eye-breaks)
-11. [The menu by the clock icon](#the-menu-by-the-clock-icon)
-12. [Sharing designs](#sharing-designs)
-13. [Something not right?](#something-not-right)
+1. [Installing Desktop Clock](#installing-desktop-clock)
+2. [Getting started](#getting-started)
+3. [The clock on your screen](#the-clock-on-your-screen)
+4. [The settings window](#the-settings-window)
+5. [Making a clock look the way you like](#making-a-clock-look-the-way-you-like)
+6. [Stopwatches](#stopwatches)
+7. [Timers](#timers)
+8. [Quick stopwatch and quick timer](#quick-stopwatch-and-quick-timer)
+9. [Alarms](#alarms)
+10. [When a timer finishes or an alarm rings](#when-a-timer-finishes-or-an-alarm-rings)
+11. [Eye breaks](#eye-breaks)
+12. [The menu by the clock icon](#the-menu-by-the-clock-icon)
+13. [Sharing designs](#sharing-designs)
+14. [Something not right?](#something-not-right)
+15. [Updating and removing Desktop Clock](#updating-and-removing-desktop-clock)
+
+---
+
+## Installing Desktop Clock
+
+You only do this once. Allow about ten minutes, and make sure you're connected to the internet.
+
+**1. Install Node.js**
+
+Desktop Clock needs a free program called **Node.js** to run.
+
+- Go to [nodejs.org](https://nodejs.org/en/download).
+- Download the version marked **LTS**.
+- Open the file you downloaded and click through the installer. The standard options are fine.
+
+**2. Download Desktop Clock**
+
+- On the Desktop Clock page on GitHub, click the green **Code** button.
+- Choose **Download ZIP**.
+
+**3. Unzip it somewhere it can stay**
+
+- Find the ZIP file you downloaded (usually in your **Downloads** folder).
+- Right-click it and choose **Extract All…**, then **Extract**.
+- Move the new folder somewhere it can stay for good, like your **Documents** folder. Desktop Clock runs from this folder, so if it's deleted, the clock stops working.
+
+**4. Find the right folder**
+
+The download has a folder inside a folder. Open them until you see a file called **Install** (or **Install.cmd**) next to **README** and **USER_GUIDE**. That's the right place.
+
+**5. Double-click Install**
+
+- A window opens and shows what's happening. The first time, it downloads what the clock needs, which can take a few minutes.
+- If Node.js isn't installed yet, the window says so and opens the download page for you. Install it, then double-click **Install** again.
+- When it's finished, the clock appears on your screen and the window says **All done!** Press any key to close it.
+
+From now on, open **Desktop Clock** from the Start menu or the icon on your desktop.
 
 ---
 
 ## Getting started
 
-Open **Desktop Clock** from the Start menu or from its icon on your desktop.
+If you've just installed it, Desktop Clock is already running. Otherwise, open **Desktop Clock** from the Start menu or from its icon on your desktop.
 
 The first time, a clock appears near the top right of your screen and the settings window opens so you can make it your own. After that, Desktop Clock quietly stays out of your way.
 
@@ -322,3 +361,20 @@ Breaks always give a warning first (unless you turned it off). If you often need
 
 **I want to close Desktop Clock completely.**
 Right-click the clock icon at the bottom right of your screen and choose **Quit**. Your clocks, alarms and settings are kept for next time.
+
+**Windows shows a warning when I double-click Install.**
+Windows is careful with files downloaded from the internet. If it asks whether to run the file, click **Run**. If it says "Windows protected your PC", click **More info**, then **Run anyway**.
+
+---
+
+## Updating and removing Desktop Clock
+
+**Getting a newer version.**
+Download the ZIP again and unzip it into the same folder as before, replacing the old files. Then double-click **Install** again. Your clocks, alarms and settings are kept.
+
+**Removing Desktop Clock.**
+1. In the Desktop Clock folder, double-click **Uninstall** (or **Uninstall.cmd**) and press **Y** when asked.
+2. It closes the clock, removes it from the Start menu and your desktop, and stops it starting with Windows.
+3. You can then delete the Desktop Clock folder.
+
+Your clocks, alarms and settings are kept in a separate place, in case you install it again. The Uninstall window tells you where, if you'd like to delete them too.

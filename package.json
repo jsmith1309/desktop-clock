@@ -5,6 +5,7 @@
   "description": "Transparent, click-through, always-on-top desktop clock for Windows",
   "main": "src/main.js",
   "scripts": {
+    "postinstall": "node node_modules/electron/install.js",
     "start": "node scripts/launch.js",
     "dev": "electron .",
     "icon": "node scripts/make-icon.js",
