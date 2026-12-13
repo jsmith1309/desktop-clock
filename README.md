@@ -40,6 +40,16 @@ Add them from settings (**+ Stopwatch**, **+ Timer**, **+ Alarm**) or from the t
 - Sounds are the Windows alarm and ring sounds from `C:\Windows\Media`; use **Test** in settings to hear one. A sound stops by itself after 10 minutes, and the alert stays open.
 - Running stopwatches and timers keep counting while the app is closed or the PC sleeps. A timer that ended meanwhile alerts as soon as the app runs again. An alarm missed by up to 30 minutes still rings, marked with when it was due; older missed alarms are skipped.
 
+## Eye breaks
+
+Looking at a screen for a long time strains the eyes. Turn on **Eye breaks** (settings → *Eye breaks*, or the tray menu) and every few minutes (20 by default) every screen is covered for a few seconds (20 by default), with a countdown and a reminder to look into the distance.
+
+- A small notice at the top of the screen warns shortly before (10 seconds by default), so a break doesn't cut into a sentence. It can also start the break right away.
+- Time away from the PC counts as a rest: after 5 minutes without input, while locked, or while asleep, the count starts over when you are back.
+- Skipping is off by default, so the break really happens. Turn on *Allow Skip and Postpone* for a **Skip** button (or Esc) during a break and a **Postpone 5 min** button in the notice. Alt+F4 doesn't end a break.
+- Alarm and timer alerts stay visible above a break. The clocks are covered like everything else.
+- *Take a break now* is in settings and the tray. The tray tooltip shows when the next break is due.
+
 ## Designs
 
 | Design | Notes |
@@ -65,6 +75,7 @@ Everything is saved to `%APPDATA%\desktop-clock\config.json` (tray menu → *Ope
 - `src/preload.js`: the bridge between the pages and the main process
 - `src/renderer/clock.*`: draws one clock, stopwatch or timer (to add a design, write a function in `RENDERERS`)
 - `src/renderer/alert.*`: the window that opens when a timer ends or an alarm rings
+- `src/breaks.js` and `src/renderer/break.*`: eye breaks (schedule, full-screen break, warning notice); `npm test` checks the schedule
 - `src/renderer/settings.*`: settings window (to add an option, add it to `DEFAULT_CLOCK` in `main.js` and a field in `SECTIONS`)
 
 ## Dev helpers

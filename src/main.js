@@ -5,6 +5,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const util = require('util');
 const { drawClockIcon } = require('./icon');
+const { DEFAULT_BREAKS, sanitizeBreaks, createBreaks } = require('./breaks');
 
 // Dev aid: CLOCK_USER_DATA=<folder> uses a separate profile (config) for testing.
 if (!app.isPackaged && process.env.CLOCK_USER_DATA) app.setPath('userData', process.env.CLOCK_USER_DATA);
@@ -234,6 +235,7 @@ function loadConfig() {
     clocks: clocks.slice(0, MAX_CLOCKS).map(normalizeClock),
     alarms: alarms.slice(0, MAX_ALARMS).map(normalizeAlarm),
     defaults: { stopwatch: null, timer: null }, // templates for new stopwatches / timers; null = built-in
+    breaks: { ...DEFAULT_BREAKS, ...sanitizeBreaks(raw?.breaks) },
   };
   for (const kind of Object.keys(config.defaults)) {
     const d = raw?.defaults?.[kind];
@@ -413,7 +415,7 @@ function keepOnTop(id) {
 function keepAllClocks() {
   for (const id of clockWins.keys()) {
     placeClock(id);
-    keepOnTop(id);
+    if (!breaks?.isActive()) keepOnTop(id); // an eye break covers the clocks too
   }
 }
 
@@ -830,6 +832,33 @@ function checkTimersAndAlarms() {
 
 const alerts = new Map(); // key -> { win, info }
 
+// ---------------------------------------------------------------------------
+// Eye breaks (see breaks.js)
+// ---------------------------------------------------------------------------
+
+let breaks = null; // created when the app is ready
+
+function updateBreaks(patch) {
+  const b = config.breaks;
+  const before = JSON.stringify([b.enabled, b.intervalMinutes]);
+  Object.assign(b, sanitizeBreaks(patch));
+  // Switching on or changing the interval starts the count afresh.
+  if (JSON.stringify([b.enabled, b.intervalMinutes]) !== before) breaks.reschedule();
+  saveConfig();
+  notifySettings();
+  updateTrayMenu();
+  updateTrayTooltip();
+}
+
+function breakStatusText() {
+  const st = breaks?.status();
+  if (!st || st.state === 'off') return '';
+  if (st.state === 'break') return 'Eye break now';
+  if (st.away) return 'Eye breaks: you are away (counts as a rest)';
+  const mins = Math.max(0, Math.ceil((st.nextAt - Date.now()) / 60000));
+  return `Next eye break: in ${mins} min`;
+}
+
 function alertPayload(info) {
   if (info.type === 'timer') {
     const c = getClock(info.id);
@@ -1169,6 +1198,9 @@ ipcMain.handle('cfg:restore-default', (_e, kind) => restoreDefault(kind));
 ipcMain.handle('cfg:add-alarm', () => addAlarm());
 ipcMain.handle('cfg:update-alarm', (_e, id, patch) => updateAlarm(id, patch));
 ipcMain.handle('cfg:remove-alarm', (_e, id) => removeAlarm(id));
+ipcMain.handle('cfg:update-breaks', (_e, patch) => updateBreaks(patch));
+ipcMain.handle('cfg:break-now', () => breaks.breakNow());
+ipcMain.handle('cfg:break-status', () => breaks.status());
 ipcMain.handle('cfg:sounds', () => ({ sounds: listSounds(), urls: Object.fromEntries(listSounds().map((s) => [s, soundUrl(s)])) }));
 ipcMain.handle('cfg:update-global', (_e, patch) => updateGlobal(patch));
 ipcMain.handle('cfg:reset-position', (_e, id) => {
@@ -1248,7 +1280,11 @@ const fmtAlarmTime = (t) => new Date(t).toLocaleString(undefined, { weekday: 'sh
 function updateTrayTooltip() {
   if (!tray) return;
   const next = config.alarms.map(nextRing).filter(Boolean).sort((a, b) => a - b)[0];
-  const text = next ? `Desktop Clock\nNext alarm: ${fmtAlarmTime(next)}` : 'Desktop Clock';
+  const lines = ['Desktop Clock'];
+  if (next) lines.push(`Next alarm: ${fmtAlarmTime(next)}`);
+  const brk = breakStatusText();
+  if (brk) lines.push(brk);
+  const text = lines.join('\n');
   if (text !== updateTrayTooltip.last) tray.setToolTip(text);
   updateTrayTooltip.last = text;
 }
@@ -1267,6 +1303,10 @@ function updateTrayMenu() {
     { label: 'Add stopwatch', enabled: !full, click: add('stopwatch') },
     { label: 'Add timer', enabled: !full, click: add('timer') },
     { label: 'Add alarm…', enabled: config.alarms.length < MAX_ALARMS, click: () => { const id = addAlarm(); if (id) openSettings(id); } },
+    { type: 'separator' },
+    { label: 'Eye breaks', type: 'checkbox', checked: config.breaks.enabled, click: (item) => updateBreaks({ enabled: item.checked }) },
+    { label: 'Take an eye break now', click: () => breaks?.breakNow() },
+    { label: 'Eye break settings…', click: () => openSettings('breaks') },
     { type: 'separator' },
     ...config.clocks.map((c, i) => ({
       label: clockTitle(c, i),
@@ -1326,17 +1366,27 @@ app.whenReady().then(() => {
   screen.on('display-metrics-changed', keepAllClocksSoon);
   setInterval(keepAllClocks, KEEP_INTERVAL_MS);
 
-  // Timers and alarms. Checking every second also catches up after sleep.
+  breaks = createBreaks({
+    settings: () => config.breaks,
+    changed: () => updateTrayTooltip(),
+    setOnTop,
+    raiseAbove: () => { for (const a of alerts.values()) if (!a.win.isDestroyed()) setOnTop(a.win, true); }, // alarms stay visible
+    preload: path.join(__dirname, 'preload.js'),
+    icon: iconImage(64),
+  });
+
+  // Timers, alarms and eye breaks. Checking every second also catches up after sleep.
   checkTimersAndAlarms();
   setInterval(() => {
     checkTimersAndAlarms();
+    breaks.tick();
     updateTrayTooltip();
   }, CHECK_INTERVAL_MS);
   updateTrayTooltip();
 
   // Pause background sampling while the desktop can't be captured.
   powerMonitor.on('lock-screen', () => setAdaptPaused(true));
-  powerMonitor.on('suspend', () => setAdaptPaused(true));
+  powerMonitor.on('suspend', () => { setAdaptPaused(true); breaks.onSuspend(); });
   powerMonitor.on('unlock-screen', () => { setAdaptPaused(false); keepAllClocksSoon(); });
   powerMonitor.on('resume', () => { setAdaptPaused(false); keepAllClocksSoon(); });
 

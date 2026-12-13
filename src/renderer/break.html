@@ -1,0 +1,29 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'">
+  <title>Eye break</title>
+  <link rel="stylesheet" href="break.css">
+</head>
+<body>
+  <!-- Full-screen break -->
+  <main id="overlay" hidden>
+    <div class="glow"></div>
+    <div class="kicker">Eye break</div>
+    <div id="count" class="count"></div>
+    <p id="message" class="message"></p>
+    <div class="bar"><div id="fill"></div></div>
+    <button id="skip" hidden>Skip</button>
+  </main>
+
+  <!-- Warning notice shortly before -->
+  <div id="pill" hidden>
+    <span class="dot"></span>
+    <span id="soon">Eye break soon</span>
+    <button id="now">Start now</button>
+    <button id="postpone" hidden>Postpone 5 min</button>
+  </div>
+  <script src="break.js"></script>
+</body>
+</html>

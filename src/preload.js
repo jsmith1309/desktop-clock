@@ -31,6 +31,9 @@ contextBridge.exposeInMainWorld('api', {
     updateAlarm: (id, patch) => ipcRenderer.invoke('cfg:update-alarm', id, patch),
     removeAlarm: (id) => ipcRenderer.invoke('cfg:remove-alarm', id),
     getSounds: () => ipcRenderer.invoke('cfg:sounds'),
+    updateBreaks: (patch) => ipcRenderer.invoke('cfg:update-breaks', patch),
+    breakNow: () => ipcRenderer.invoke('cfg:break-now'),
+    breakStatus: () => ipcRenderer.invoke('cfg:break-status'),
     removeClock: (id) => ipcRenderer.invoke('cfg:remove-clock', id),
     updateGlobal: (patch) => ipcRenderer.invoke('cfg:update-global', patch),
     resetPosition: (id) => ipcRenderer.invoke('cfg:reset-position', id),
@@ -40,6 +43,10 @@ contextBridge.exposeInMainWorld('api', {
     onSelect: (cb) => ipcRenderer.on('cfg:select', (_e, id) => cb(id)),
     getAdapt: () => ipcRenderer.invoke('cfg:get-adapt'),
     onAdapt: (cb) => ipcRenderer.on('cfg:adapt', (_e, id, a) => cb(id, a)),
+  },
+  breaks: {
+    get: () => ipcRenderer.invoke('break:get'),
+    action: (name) => ipcRenderer.send('break:action', name),
   },
   alert: {
     get: () => ipcRenderer.invoke('alert:get'),

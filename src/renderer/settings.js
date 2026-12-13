@@ -3,6 +3,7 @@ const settingsApi = window.api.settings;
 
 const $list = document.getElementById('list');
 const $alarms = document.getElementById('alarms');
+const $breaks = document.getElementById('breaks');
 const $form = document.getElementById('form');
 const $global = document.getElementById('global');
 const $status = document.getElementById('status');
@@ -242,6 +243,45 @@ const ALARM_SECTIONS = [
   },
 ];
 
+const BREAKS_ID = 'breaks'; // selectedId of the eye-breaks page
+let breakState = null;      // { state, nextAt, endsAt, away } from the main process
+
+const BREAK_SECTIONS = [
+  {
+    title: 'Eye breaks',
+    fields: [
+      { key: 'enabled', label: 'On', type: 'checkbox' },
+      { key: '_status', label: 'Now', type: 'info', live: true, text: () => breakStatusText() },
+      { key: 'intervalMinutes', label: 'Every', type: 'range', min: 1, max: 120, step: 1, fmt: (v) => `${v} min` },
+      { key: 'durationSeconds', label: 'For', type: 'range', min: 5, max: 300, step: 5, fmt: (v) => (v < 60 ? `${v} s` : `${Math.floor(v / 60)} min${v % 60 ? ` ${v % 60} s` : ''}`) },
+      { key: 'warnSeconds', label: 'Warn before', type: 'select', number: true, options: [['0', 'No warning'], ['5', '5 seconds'], ['10', '10 seconds'], ['30', '30 seconds'], ['60', '1 minute']] },
+      { key: 'allowSkip', label: 'Allow Skip and Postpone', type: 'checkbox' },
+      { key: 'message', label: 'Message', type: 'text', placeholder: 'Look at something about 20 feet (6 m) away.' },
+      { key: '_how', label: 'How it works', type: 'info', text: () => 'Every screen is covered for the break. Time away from the PC (5 minutes without input, locked or asleep) counts as a rest, and the count starts over when you are back.' },
+    ],
+    actions: [
+      ['Take a break now', () => settingsApi.breakNow()],
+    ],
+  },
+];
+
+function breakStatusText() {
+  const st = breakState;
+  if (!config.breaks.enabled && (!st || st.state !== 'break')) return 'Off';
+  if (!st) return '…';
+  if (st.state === 'break') return 'On a break now';
+  if (st.away) return 'You are away, which counts as a rest. The count starts over when you are back.';
+  if (!st.nextAt) return '…';
+  const left = Math.max(0, Math.ceil((st.nextAt - Date.now()) / 1000));
+  return `Next break in ${fmtDuration(left)}, at ${fmtClockTime(st.nextAt)}`;
+}
+
+// Poll the break schedule while its page is open.
+async function pollBreaks() {
+  if (selectedId === BREAKS_ID) breakState = await settingsApi.breakStatus();
+}
+setInterval(pollBreaks, 1000);
+
 const GLOBAL_FIELDS = [
   ['hoverButtons', 'Show buttons on hover'],
   ['requireCtrl', 'Require Ctrl to show buttons'],
@@ -298,6 +338,9 @@ const selAlarm = () => config?.alarms.find((a) => a.id === selectedId) || null;
 
 // What the form is showing: a clock/widget or an alarm.
 function current() {
+  if (selectedId === BREAKS_ID && config?.breaks) {
+    return { obj: config.breaks, sections: BREAK_SECTIONS, update: (_id, patch) => settingsApi.updateBreaks(patch) };
+  }
   const c = sel();
   if (c) return { obj: c, sections: SECTIONS, update: settingsApi.updateClock };
   const a = selAlarm();
@@ -385,6 +428,17 @@ function renderList() {
     return li;
   }));
   if (!config.alarms.length) $alarms.append(el('li', { class: 'none' }, 'No alarms'));
+
+  const b = config.breaks;
+  const li = el('li', { class: [selectedId === BREAKS_ID && 'active', !b.enabled && 'off'].filter(Boolean).join(' ') });
+  const cb = el('input', { type: 'checkbox', title: 'On' });
+  cb.checked = b.enabled;
+  cb.addEventListener('click', (e) => e.stopPropagation());
+  cb.addEventListener('change', () => settingsApi.updateBreaks({ enabled: cb.checked }));
+  const forText = b.durationSeconds < 60 ? `${b.durationSeconds} s` : fmtDuration(b.durationSeconds);
+  li.append(cb, el('span', { class: 'name' }, `Every ${b.intervalMinutes} min for ${forText}`), el('span', { class: 'meta' }, b.enabled ? 'On' : 'Off'));
+  li.addEventListener('click', () => select(BREAKS_ID));
+  $breaks.replaceChildren(li);
 
   document.getElementById('dup').disabled = !sel();
   document.getElementById('del').disabled = !sel();
@@ -491,7 +545,7 @@ function getValue(ref) {
 function renderForm() {
   stopPreview();
   const cur = current();
-  formId = cur ? cur.obj.id : null;
+  formId = cur ? selectedId : null;
   refs = [];
   sectionRefs = [];
   actionRefs = [];
@@ -633,6 +687,7 @@ function renderGlobal() {
 
 function select(id) {
   selectedId = id;
+  if (id === BREAKS_ID) pollBreaks();
   renderList();
   renderForm();
 }
