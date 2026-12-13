@@ -2,6 +2,8 @@
 
 A transparent, click-through, always-on-top desktop clock for Windows, built with Electron.
 
+**New here? Read the [User Guide](USER_GUIDE.md)**: everything the clock can do, in plain language.
+
 ## Install and run
 
 ```
