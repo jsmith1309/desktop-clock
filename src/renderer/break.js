@@ -26,11 +26,8 @@ function fmt(sec) {
     };
     update();
     setInterval(update, 100);
-    // Swallow keys so nothing reaches other apps, except what Skip allows.
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && b.allowSkip) breakApi.action('skip');
-      e.preventDefault();
-    });
+    // Swallow keys so nothing reaches other apps. Only the Skip button ends a break early.
+    document.addEventListener('keydown', (e) => e.preventDefault());
   } else {
     $('pill').hidden = false;
     $('postpone').hidden = !b.allowSkip;

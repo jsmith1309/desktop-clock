@@ -40,7 +40,7 @@ function createBreaks({ settings, changed, setOnTop, raiseAbove, preload, icon }
   let endsAt = null;  // when the current break ends
   let away = false;   // the user is away; the count restarts on return
   let overlays = [];
-  let pill = null;
+  let pills = [];     // the warning notice, one per screen
 
   const intervalMs = () => settings().intervalMinutes * 60000;
 
@@ -95,13 +95,15 @@ function createBreaks({ settings, changed, setOnTop, raiseAbove, preload, icon }
 
   function showPill() {
     closePill();
+    pills = screen.getAllDisplays().map((d) => makePill(d.workArea));
+  }
+
+  // The notice at the top centre of one screen.
+  function makePill(wa) {
     const W = 360, H = 64;
-    const wa = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
-    pill = new BrowserWindow({
-      x: Math.round(wa.x + (wa.width - W) / 2),
-      y: wa.y + 16,
-      width: W,
-      height: H,
+    const bounds = { x: Math.round(wa.x + (wa.width - W) / 2), y: wa.y + 16, width: W, height: H };
+    const win = new BrowserWindow({
+      ...bounds,
       frame: false,
       transparent: true,
       resizable: false,
@@ -117,19 +119,20 @@ function createBreaks({ settings, changed, setOnTop, raiseAbove, preload, icon }
       backgroundColor: '#00000000',
       webPreferences: { preload, contextIsolation: true, nodeIntegration: false, sandbox: true },
     });
-    const win = pill;
     win.on('page-title-updated', (e) => e.preventDefault());
+    win.setBounds(bounds); // again after creation: right on monitors with different scaling
     win.loadFile(path.join(__dirname, 'renderer', 'break.html'), { query: { mode: 'pill' } });
     win.once('ready-to-show', () => {
       if (win.isDestroyed()) return;
       setOnTop(win, true);
       win.showInactive();
     });
+    return win;
   }
 
   function closePill() {
-    if (pill && !pill.isDestroyed()) pill.destroy();
-    pill = null;
+    for (const w of pills) if (!w.isDestroyed()) w.destroy();
+    pills = [];
   }
 
   // ---- the break itself ----
@@ -216,7 +219,7 @@ function createBreaks({ settings, changed, setOnTop, raiseAbove, preload, icon }
   }
 
   const isWindow = (sender) => overlays.some((w) => !w.isDestroyed() && w.webContents === sender)
-    || (pill && !pill.isDestroyed() && pill.webContents === sender);
+    || pills.some((w) => !w.isDestroyed() && w.webContents === sender);
 
   ipcMain.handle('break:get', (e) => {
     if (!isWindow(e.sender)) return null;

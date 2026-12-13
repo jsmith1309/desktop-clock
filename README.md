@@ -44,9 +44,9 @@ Add them from settings (**+ Stopwatch**, **+ Timer**, **+ Alarm**) or from the t
 
 Looking at a screen for a long time strains the eyes. Turn on **Eye breaks** (settings → *Eye breaks*, or the tray menu) and every few minutes (20 by default) every screen is covered for a few seconds (20 by default), with a countdown and a reminder to look into the distance.
 
-- A small notice at the top of the screen warns shortly before (10 seconds by default), so a break doesn't cut into a sentence. It can also start the break right away.
+- A small notice at the top of every screen warns shortly before (10 seconds by default), so a break doesn't cut into a sentence. It can also start the break right away.
 - Time away from the PC counts as a rest: after 5 minutes without input, while locked, or while asleep, the count starts over when you are back.
-- Skipping is off by default, so the break really happens. Turn on *Allow Skip and Postpone* for a **Skip** button (or Esc) during a break and a **Postpone 5 min** button in the notice. Alt+F4 doesn't end a break.
+- Skipping is off by default, so the break really happens. Turn on *Allow Skip and Postpone* for a **Skip** button during a break and a **Postpone 5 min** button in the notice. Only the Skip button ends a break early: Esc and Alt+F4 never do.
 - Alarm and timer alerts stay visible above a break. The clocks are covered like everything else.
 - *Take a break now* is in settings and the tray. The tray tooltip shows when the next break is due.
 

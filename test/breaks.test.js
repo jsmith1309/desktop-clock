@@ -10,7 +10,10 @@ class FakeWin {
 FakeWin.all = [];
 const fakeElectron = {
   BrowserWindow: FakeWin,
-  screen: { getCursorScreenPoint: () => ({ x: 0, y: 0 }), getDisplayNearestPoint: () => ({ id: 1, workArea: { x: 0, y: 0, width: 1000, height: 800 } }), getAllDisplays: () => [{ id: 1, bounds: { x: 0, y: 0, width: 1000, height: 800 } }] },
+  screen: { getCursorScreenPoint: () => ({ x: 0, y: 0 }), getDisplayNearestPoint: () => ({ id: 1, workArea: { x: 0, y: 0, width: 1000, height: 800 } }), getAllDisplays: () => [
+    { id: 1, bounds: { x: 0, y: 0, width: 1000, height: 800 }, workArea: { x: 0, y: 0, width: 1000, height: 760 } },
+    { id: 2, bounds: { x: 1000, y: 0, width: 800, height: 600 }, workArea: { x: 1000, y: 0, width: 800, height: 600 } },
+  ] },
   powerMonitor: { getSystemIdleState: () => idle },
   ipcMain: { handle() {}, on() {} },
 };
@@ -45,8 +48,11 @@ b.tick();
 check('after sleep: full interval, no instant break', b.status().state === 'waiting' && b.status().nextAt === now + 20 * min);
 tickFor(20 * min - 9000);
 check('warning 10 s before', b.status().state === 'warning');
+const live = () => FakeWin.all.filter((w) => !w.destroyed).length;
+check('one warning notice per screen', live() === 2, `${live()} open`);
 tickFor(9000);
 check('break at 20 min', b.status().state === 'break');
+check('notices closed, one break screen per screen', live() === 2, `${live()} open`);
 tickFor(21000);
 check('break over after 20 s, next in 20 min', b.status().state === 'waiting' && Math.abs(b.status().nextAt - (now + 20 * min)) <= 1000);
 idle = 'idle'; now += 1000; b.tick();      // idle right after a break doesn't break anything
